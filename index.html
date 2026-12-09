@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MapReduce Simulator</title>
+<meta name="claude:search" content="A plain black-and-white (with a dark mode) MapReduce word count simulator styled like an old-school web page. Type any text, choose how it is split, and step through Input, Splitting, Mapping, Shuffling, Reducing and Final result on a six-column box-and-arrow diagram. Hover a word to trace its path; a final count table and answer text can be copied.">
+<style>
+/* VOICE: plain, old-school, like a 1996 university course page.
+   IDEA: a typewritten lab handout, black ink on white paper.
+   PICTURE: the six-column word-count diagram, boxes and arrows in black.
+   COLOUR and TYPE: pure black and white only; Times for text, Courier for data.
+   (dark mode = the same page inverted: white ink on black.)
+   LAYOUT: centred title and byline, double rule, input + controls, diagram, results. */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#000);--ink:light-dark(#000,#f2f2f2);--mut:var(--ink);--ac:var(--ink);--box:var(--bg);--boxb:var(--ink);--soft:var(--bg);--hl:var(--ink)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root.fl.fl{color-scheme:light}:root.fd.fd{color-scheme:dark}
+.tg{position:absolute;top:14px;right:max(5vw,16px);width:44px;height:44px;padding:0;line-height:1;color:var(--ink);border:1px solid var(--ink);background:var(--bg);box-shadow:2px 2px 0 var(--ink);cursor:pointer;font:24px "Segoe UI Symbol","DejaVu Sans",serif}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "Times New Roman",Times,serif;overflow-x:clip}
+h1,h2{font-family:"Times New Roman",Times,serif;font-weight:700;line-height:1.08;text-wrap:balance;margin:0}
+.band{padding:clamp(20px,3vw,40px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+button,select,input,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px dotted var(--ink);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{text-align:center;padding-bottom:0}
+.top h1{font-size:clamp(32px,5vw,46px)}
+.top p{margin:6px 0 0;font-style:italic}
+.top hr{border:0;border-top:3px double var(--ink);margin:18px 0 0}
+</style>
+<header class="band top" style="position:relative"><button class="tg" id="tg" type="button" aria-label="Mode gelap" title="Mode gelap">&#9790;&#xFE0E;</button><div class="wrap">
+  <h1>MapReduce Simulator</h1>
+  <p>by @dhymarbun Glorious IF 24</p>
+  <hr>
+</div></header>
+
+<style>
+.tool{display:grid;grid-template-columns:minmax(0,360px) minmax(0,1fr);gap:24px;padding-top:12px}
+.card{background:var(--bg);border:2px solid var(--ink);border-radius:0;padding:16px}
+label.l{display:block;font-size:15px;font-weight:700;color:var(--mut);margin:0 0 6px}
+textarea{width:100%;min-height:130px;resize:vertical;font-family:"Courier New",monospace;font-size:16px;line-height:1.45;padding:10px;border:1px solid var(--ink);border-radius:0;background:var(--bg)}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px;align-items:end}
+.row>div{flex:1 1 140px}
+select,input[type=number]{width:100%;height:44px;padding:0 10px;border:1px solid var(--ink);border-radius:0;background:var(--bg);font-size:16px}
+.chk{display:flex;align-items:center;gap:8px;font-size:14px;min-height:32px}
+.chk input{width:18px;height:18px;accent-color:var(--ink)}
+.pre{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.pre button{border:1px solid var(--ink);background:var(--bg);border-radius:0;padding:6px 12px;font-size:13px;cursor:pointer;min-height:34px}
+.pre button:hover{background:var(--ink);color:var(--bg)}
+.btn{height:44px;padding:0 16px;box-shadow:2px 2px 0 var(--ink);border-radius:0;border:1px solid var(--ink);background:var(--bg);cursor:pointer;font-weight:600}
+.btn.p{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.btn:disabled{opacity:.4;cursor:default}
+.steps{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
+.steps button{flex:1 1 90px;border:1px solid var(--ink);background:var(--bg);border-radius:0;padding:8px 6px;font-size:13px;cursor:pointer;min-height:44px;text-align:left;line-height:1.2}
+.steps button b{display:block;font-size:11px;color:var(--mut);font-weight:600}
+.steps button.done{text-decoration:underline}
+.steps button.cur{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.steps button.cur b{color:var(--bg)}
+.nar h2{font-size:26px;margin-bottom:6px}
+.nar p{margin:0 0 8px;max-width:70ch}
+.nar code{font-family:"Courier New",monospace;font-size:15px;padding:0 2px;border-radius:0}
+.ctr{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.warn{color:var(--ink);font-style:italic;font-size:13px;margin-top:8px}
+@media(max-width:860px){.tool{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band tool wrap">
+  <div class="card">
+    <label class="l" for="in">Input teks</label>
+    <textarea id="in" spellcheck="false"></textarea>
+    <div class="pre" id="pre">
+      <button data-p="deer">Contoh slide (Deer Bear River)</button>
+      <button data-p="hdfs">Soal UAS: HDFS…</button>
+      <button data-p="wish">UAS 2023: I wish…</button>
+    </div>
+    <div class="row">
+      <div><label class="l" for="mode">Cara split</label>
+        <select id="mode"><option value="words">Per N kata (block size)</option><option value="lines">Per baris</option></select></div>
+      <div id="nwrap"><label class="l" for="n">Kata per split</label><input id="n" type="number" min="1" max="50" value="5"></div>
+    </div>
+    <div class="row">
+      <div><label class="l" for="sort">Urutan key saat shuffle</label>
+        <select id="sort"><option value="alpha">Alfabetis</option><option value="first">Urutan kemunculan</option></select></div>
+      <div><label class="l" for="r">Jumlah reducer (partisi)</label><input id="r" type="number" min="1" max="12" value="3"></div>
+    </div>
+    <div class="row" style="gap:2px 16px">
+      <label class="chk"><input type="checkbox" id="punct" checked> Abaikan tanda baca</label>
+      <label class="chk"><input type="checkbox" id="lower"> Huruf kecil semua</label>
+    </div>
+    <div id="warn" class="warn"></div>
+  </div>
+  <div>
+    <div class="steps" id="steps"></div>
+    <div class="nar" id="nar" aria-live="polite"></div>
+    <div class="ctr">
+      <button class="btn" id="prev">← Sebelumnya</button>
+      <button class="btn p" id="next">Berikutnya →</button>
+      <button class="btn" id="play">▶ Putar otomatis</button>
+      <button class="btn" id="all">Tampilkan semua</button>
+    </div>
+  </div>
+</section>
+
+<style>
+.plate{border-top:3px double var(--ink);border-bottom:3px double var(--ink)}
+.plate .scroll{overflow-x:auto;padding-bottom:8px}
+#dg{position:relative;display:grid;grid-template-columns:160px 170px 140px 150px 130px 150px;column-gap:32px;min-width:1000px;width:max-content;margin:0 auto;padding:4px 4px 12px}
+.colh{font-weight:700;text-decoration:underline;text-align:center;font-size:15px;padding-bottom:10px;transition:opacity .3s}
+.col{display:flex;flex-direction:column;justify-content:center;gap:12px;transition:opacity .35s}
+.bx{background:var(--bg);border:1px solid var(--ink);font-family:"Courier New",monospace;padding:7px 8px;font-size:13.5px;line-height:1.5;text-align:center;border-radius:0;overflow-wrap:anywhere;transition:opacity .25s,box-shadow .25s}
+.bx small{display:block;font-size:11px;color:var(--mut);font-weight:600}
+.bx span{display:block;border-radius:0}
+.bdg{display:inline-block;font-size:11px;font-weight:700;background:var(--ink);color:var(--bg);border-radius:0;padding:0 5px;margin-top:3px}
+.off{opacity:0;pointer-events:none}
+.now .bx{border-width:2.5px}
+#ov{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+#ov path{fill:none;stroke:var(--ink);stroke-width:1;opacity:1;transition:opacity .25s}
+#ov path.anim{stroke-dasharray:1;stroke-dashoffset:1;animation:draw .7s ease-out forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+#dg.hov .bx span:not(.hl),#dg.hov #ov path:not(.hl){opacity:.12}
+#dg.hov .bx span.hl{background:var(--ink);color:var(--bg)}
+#dg.hov #ov path.hl{stroke:var(--ink);stroke-width:2.4;opacity:1}
+.hint{font-style:italic;font-size:14px;margin:0 0 10px}
+</style>
+<section class="band plate"><div class="wrap">
+  <p class="hint">Geser ke samping di layar kecil. Arahkan kursor (atau ketuk) sebuah pasangan kata untuk menyorot jalurnya.</p>
+  <div class="scroll"><div id="dg"></div></div>
+</div></section>
+
+<style>
+.res{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;align-items:start}
+.res h2{font-size:24px;margin-bottom:10px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{border:1px solid var(--ink);padding:6px 8px;text-align:left}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.bar{height:8px;background:var(--ink);border-radius:0}
+pre{background:var(--bg);border:1px dashed var(--ink);font-family:"Courier New",monospace;border-radius:0;padding:12px;font-size:14px;overflow-x:auto;margin:0 0 10px}
+@media(max-width:760px){.res{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band"><div class="wrap res">
+  <div><h2>Final result</h2><table id="tbl"></table></div>
+  <div><h2>Teks jawaban (salin ke catatan)</h2><pre id="txt"></pre><button class="btn" id="copy">Salin</button> <span id="cmsg" class="hint"></span></div>
+</div></section>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const NAMES=['Input','Splitting','Mapping','Shuffling','Reducing','Final result'];
+const PRE={
+  deer:{t:"Deer Bear River\nCar Car River\nDeer Car Bear",mode:'lines',n:3},
+  hdfs:{t:"HDFS is a storage unit of Hadoop, and MapReduce is a processing tool of Hadoop",mode:'words',n:5},
+  wish:{t:"I wish to wish the wish you wish to wish, but if you wish the wish the witch wishes I won't wish the wish you wish to wish.",mode:'words',n:5}
+};
+const MAXW=300;
+let step=0,D=null,timer=null;
+
+function jhash(s){let h=0;for(let i=0;i<s.length;i++)h=(Math.imul(31,h)+s.charCodeAt(i))|0;return h}
+function tok(line){
+  let ws=line.split(/\s+/).filter(Boolean);
+  if($('#punct').checked) ws=ws.map(w=>w.replace(/[^\p{L}\p{N}'’_-]/gu,'').replace(/^['’-]+|['’-]+$/g,'')).filter(Boolean);
+  if($('#lower').checked) ws=ws.map(w=>w.toLowerCase());
+  return ws;
+}
+function compute(){
+  const text=$('#in').value, mode=$('#mode').value;
+  const n=Math.max(1,Math.min(50,parseInt($('#n').value)||5));
+  const R=Math.max(1,Math.min(12,parseInt($('#r').value)||1));
+  let splits=[];
+  if(mode==='lines') splits=text.split('\n').map(tok).filter(a=>a.length);
+  else{const all=tok(text.replace(/\n/g,' '));for(let i=0;i<all.length;i+=n)splits.push(all.slice(i,i+n))}
+  let total=0,cut=false;const lim=[];
+  for(const sp of splits){if(total>=MAXW){cut=true;break}const t=sp.slice(0,MAXW-total);if(t.length<sp.length)cut=true;lim.push(t);total+=t.length}
+  splits=lim;
+  const groups=new Map();
+  splits.forEach((sp,i)=>sp.forEach((w,j)=>{if(!groups.has(w))groups.set(w,[]);groups.get(w).push([i,j])}));
+  let keys=[...groups.keys()];
+  if($('#sort').value==='alpha') keys.sort((a,b)=>a.localeCompare(b,'id',{sensitivity:'base'})||a.localeCompare(b));
+  return {splits,keys,groups,R,total,cut,mode,n,text};
+}
+
+function render(){
+  D=compute();
+  $('#warn').textContent=D.cut?`Input dipotong ke ${MAXW} kata pertama agar diagram tetap terbaca.`:'';
+  const {splits,keys,groups,R}=D;
+  const kid=new Map(keys.map((k,i)=>[k,i]));
+  const col=(c,inner)=>`<div class="colh" data-c="${c}">${NAMES[c]}</div>`;
+  let h=NAMES.map((_,c)=>col(c)).join('');
+  const inTxt=D.mode==='lines'?splits.map(s=>s.join(' ')).join('<br>'):esc(splits.flat().join(' '));
+  h+=`<div class="col" data-c="0"><div class="bx" id="in0">${D.mode==='lines'?splits.map(s=>esc(s.join(' '))).join('<br>'):inTxt}</div></div>`;
+  h+=`<div class="col" data-c="1">${splits.map((s,i)=>`<div class="bx" id="s${i}"><small>Split ${i+1}</small>${esc(s.join(' '))}</div>`).join('')}</div>`;
+  h+=`<div class="col" data-c="2">${splits.map((s,i)=>`<div class="bx" id="m${i}"><small>Mapper ${i+1}</small>${s.map((w,j)=>`<span id="p${i}_${j}" data-k="${kid.get(w)}">${esc(w)}, 1</span>`).join('')}</div>`).join('')}</div>`;
+  h+=`<div class="col" data-c="3">${keys.map((k,g)=>`<div class="bx" id="g${g}">${groups.get(k).map((_,s)=>`<span id="q${g}_${s}" data-k="${g}">${esc(k)}, 1</span>`).join('')}<span class="bdg" data-k="${g}">→ Reducer ${((jhash(k)%R)+R)%R+1}</span></div>`).join('')}</div>`;
+  h+=`<div class="col" data-c="4">${keys.map((k,g)=>`<div class="bx" id="r${g}"><span data-k="${g}">${esc(k)}, ${groups.get(k).length}</span></div>`).join('')}</div>`;
+  h+=`<div class="col" data-c="5"><div class="bx" id="fin">${keys.map((k,g)=>`<span id="f${g}" data-k="${g}">${esc(k)}, ${groups.get(k).length}</span>`).join('')}</div></div>`;
+  h+=`<svg id="ov" aria-hidden="true"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker></defs><g id="eg"></g></svg>`;
+  $('#dg').innerHTML=h;
+  // edges: [fromId,toId,col,key]
+  const E=[];
+  splits.forEach((_,i)=>{E.push(['in0','s'+i,1,-1]);E.push(['s'+i,'m'+i,2,-1])});
+  keys.forEach((k,g)=>{groups.get(k).forEach(([i,j],s)=>E.push(['p'+i+'_'+j,'q'+g+'_'+s,3,g]));E.push(['g'+g,'r'+g,4,g]);E.push(['r'+g,'f'+g,5,g])});
+  D.E=E;
+  // results
+  const max=Math.max(1,...keys.map(k=>groups.get(k).length));
+  $('#tbl').innerHTML=`<tr><th>Kata</th><th class="n">Jumlah</th><th style="width:40%"></th></tr>`+keys.map(k=>{const c=groups.get(k).length;return `<tr><td>${esc(k)}</td><td class="n">${c}</td><td><div class="bar" style="width:${c/max*100}%"></div></td></tr>`}).join('')+`<tr><th>Total</th><th class="n">${D.total}</th><th></th></tr>`;
+  $('#txt').textContent=answerText();
+  setStep(Math.min(step,5),false);
+  requestAnimationFrame(()=>draw(false));
+}
+
+function answerText(){
+  const {splits,keys,groups}=D;
+  let t=`Input: "${$('#in').value.trim().replace(/\s+/g,' ')}"\n`;
+  t+=`Splitting (${splits.length} split):\n`+splits.map((s,i)=>`  Split ${i+1}: ${s.join(' ')}`).join('\n')+'\n';
+  t+=`Mapping:\n`+splits.map((s,i)=>`  Mapper ${i+1}: `+s.map(w=>`(${w},1)`).join(', ')).join('\n')+'\n';
+  t+=`Shuffling:\n`+keys.map(k=>`  (${k}, [${groups.get(k).map(()=>1).join(',')}])`).join('\n')+'\n';
+  t+=`Reducing & Final result:\n`+keys.map(k=>`  ${k}, ${groups.get(k).length}`).join('\n')+`\nTotal kata: ${D.total}`;
+  return t;
+}
+
+function pos(el,dg,side){const r=el.getBoundingClientRect(),d=dg.getBoundingClientRect();return [ (side?r.right:r.left)-d.left, r.top+r.height/2-d.top ]}
+function draw(anim){
+  const dg=$('#dg'),eg=$('#eg');if(!dg||!D)return;
+  let out='';
+  for(const [a,b,c,k] of D.E){
+    if(c>step)continue;
+    const A=document.getElementById(a),B=document.getElementById(b);if(!A||!B)continue;
+    const [x1,y1]=pos(A,dg,1),[x2,y2]=pos(B,dg,0);const mx=(x1+x2)/2;
+    out+=`<path pathLength="1" data-k="${k}" class="${anim&&c===step?'anim':''}" d="M${x1.toFixed(1)},${y1.toFixed(1)} C${mx.toFixed(1)},${y1.toFixed(1)} ${mx.toFixed(1)},${y2.toFixed(1)} ${(x2-2).toFixed(1)},${y2.toFixed(1)}" marker-end="url(#ah)"/>`;
+  }
+  eg.innerHTML=out;
+  $('#ov').style.color=getComputedStyle(document.body).color;
+}
+
+function narr(){
+  const {splits,keys,groups,R,total,mode,n}=D;
+  if(!total) return `<h2>Belum ada kata</h2><p>Ketik teks di kotak input untuk memulai.</p>`;
+  const big=keys.reduce((a,k)=>groups.get(k).length>groups.get(a).length?k:a,keys[0]);
+  const bc=groups.get(big).length;
+  const S=[
+   `<h2>1 · Input</h2><p>Data dibaca dari HDFS: <b>${total} kata</b>. Pada Hadoop, data berukuran besar disimpan sebagai urutan blok di banyak node.</p>`,
+   `<h2>2 · Splitting</h2><p><i>Input splitter</i> memecah data menjadi <b>${splits.length} split</b> ${mode==='lines'?'(satu split per baris)':`(block size = ${n} kata, jadi ⌈${total}/${n}⌉ = ${splits.length})`}. Tiap split diproses oleh satu mapper secara paralel.</p>`,
+   `<h2>3 · Mapping</h2><p>Setiap mapper membaca split-nya dan memancarkan pasangan <code>&lt;kata, 1&gt;</code> untuk tiap kata. Total <b>${total} pasangan</b> dari ${splits.length} mapper.</p>`,
+   `<h2>4 · Shuffling</h2><p><i>Partitioner</i> mengirim semua pasangan dengan key yang sama ke reducer yang sama (<code>hash(key) mod ${R}</code>), sehingga terbentuk <b>${keys.length} kelompok key</b>. Contoh: <code>${esc(big)}</code> punya ${bc} nilai: [${Array(bc).fill(1).join(',')}].</p>`,
+   `<h2>5 · Reducing</h2><p>Reducer menjumlahkan semua nilai per key: <code>&lt;${esc(big)}, [${Array(bc).fill(1).join(',')}]&gt; → &lt;${esc(big)}, ${bc}&gt;</code>.</p>`,
+   `<h2>6 · Final result</h2><p>Output semua reducer digabung dan ditulis ke HDFS: <b>${keys.length} kata unik</b>, total ${total} kata. Kata terbanyak: <code>${esc(big)}</code> (${bc}×).</p>`
+  ];
+  return S[step];
+}
+
+function setStep(s,anim=true){
+  step=Math.max(0,Math.min(5,s));
+  document.querySelectorAll('#dg [data-c]').forEach(e=>{const c=+e.dataset.c;e.classList.toggle('off',c>step);e.classList.toggle('now',c===step&&e.classList.contains('col'))});
+  $('#steps').innerHTML=NAMES.map((n,i)=>`<button data-s="${i}" class="${i===step?'cur':i<step?'done':''}"><b>Langkah ${i+1}</b>${n}</button>`).join('');
+  $('#nar').innerHTML=narr();
+  $('#prev').disabled=step===0;$('#next').disabled=step===5;
+  draw(anim);
+}
+
+function stopPlay(){clearInterval(timer);timer=null;$('#play').textContent='▶ Putar otomatis'}
+$('#steps').addEventListener('click',e=>{const b=e.target.closest('button');if(b){stopPlay();setStep(+b.dataset.s)}});
+$('#prev').onclick=()=>{stopPlay();setStep(step-1)};
+$('#next').onclick=()=>{stopPlay();setStep(step+1)};
+$('#all').onclick=()=>{stopPlay();setStep(5)};
+$('#play').onclick=()=>{
+  if(timer){stopPlay();return}
+  if(step===5)setStep(0);
+  $('#play').textContent='❚❚ Jeda';
+  timer=setInterval(()=>{if(step>=5){stopPlay();return}setStep(step+1)},1500);
+};
+document.addEventListener('keydown',e=>{if(/TEXTAREA|INPUT|SELECT/.test(e.target.tagName))return;if(e.key==='ArrowRight'){stopPlay();setStep(step+1)}if(e.key==='ArrowLeft'){stopPlay();setStep(step-1)}});
+
+function syncMode(){$('#nwrap').style.display=$('#mode').value==='words'?'':'none'}
+let deb;
+function changed(){syncMode();clearTimeout(deb);deb=setTimeout(()=>{render();try{localStorage.setItem('mrv',JSON.stringify({t:$('#in').value,mode:$('#mode').value,n:$('#n').value,r:$('#r').value,sort:$('#sort').value,p:$('#punct').checked,l:$('#lower').checked}))}catch(e){}},250)}
+['#in','#n','#r'].forEach(s=>$(s).addEventListener('input',changed));
+['#mode','#sort','#punct','#lower'].forEach(s=>$(s).addEventListener('change',changed));
+$('#pre').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const p=PRE[b.dataset.p];$('#in').value=p.t;$('#mode').value=p.mode;$('#n').value=p.n;step=0;changed()});
+
+const dg=$('#dg');
+function hov(e){const s=e.target.closest('[data-k]');dg.querySelectorAll('.hl').forEach(x=>x.classList.remove('hl'));
+  if(!s||s.dataset.k==='-1'){dg.classList.remove('hov');return}
+  dg.classList.add('hov');dg.querySelectorAll(`[data-k="${s.dataset.k}"]`).forEach(x=>x.classList.add('hl'))}
+dg.addEventListener('mouseover',hov);dg.addEventListener('click',hov);
+dg.addEventListener('mouseleave',()=>{dg.classList.remove('hov');dg.querySelectorAll('.hl').forEach(x=>x.classList.remove('hl'))});
+
+$('#copy').onclick=async()=>{try{await navigator.clipboard.writeText($('#txt').textContent);$('#cmsg').textContent='Tersalin.'}catch(e){$('#cmsg').textContent='Gagal menyalin, pilih teks lalu salin manual.'}};
+
+const ro=new ResizeObserver(()=>draw(false));ro.observe(dg);
+if(document.fonts)document.fonts.ready.then(()=>draw(false));
+window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>draw(false));
+
+let saved=null;try{saved=JSON.parse(localStorage.getItem('mrv'))}catch(e){}
+if(saved&&saved.t){$('#in').value=saved.t;$('#mode').value=saved.mode||'words';$('#n').value=saved.n||5;$('#r').value=saved.r||3;$('#sort').value=saved.sort||'alpha';$('#punct').checked=saved.p!==false;$('#lower').checked=!!saved.l}
+else{$('#in').value=PRE.hdfs.t}
+syncMode();render();setStep(0,false);
+const root=document.documentElement,tg=$('#tg');
+let pick=null;try{pick=localStorage.getItem('mrv-theme')}catch(e){}
+const mq=matchMedia('(prefers-color-scheme: dark)');
+const isDark=()=>pick?pick==='dark':(root.dataset.theme?root.dataset.theme==='dark':mq.matches);
+const apply=()=>{root.classList.toggle('fd',pick==='dark');root.classList.toggle('fl',pick==='light');
+  const d=isDark();tg.textContent=d?'\u2600\uFE0E':'\u263E\uFE0E';tg.setAttribute('aria-label',d?'Mode terang':'Mode gelap');tg.title=d?'Mode terang':'Mode gelap';
+  requestAnimationFrame(()=>draw(false))};
+tg.addEventListener('click',()=>{pick=isDark()?'light':'dark';try{localStorage.setItem('mrv-theme',pick)}catch(e){}apply()});
+new MutationObserver(apply).observe(root,{attributes:true,attributeFilter:['data-theme']});
+mq.addEventListener('change',apply);
+apply();
+
+}
+</script>
+</body>
+</html>
